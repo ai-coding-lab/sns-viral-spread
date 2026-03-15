@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SNS Viral Spread Simulator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0a0a14;
+            --bg-secondary: #12121f;
+            --bg-card: #1a1a2e;
+            --accent-red: #ff4444;
+            --accent-blue: #4488ff;
+            --accent-green: #44aa44;
+            --text-primary: #ffffff;
+            --text-secondary: #aaaacc;
+            --glow-red: rgba(255, 68, 68, 0.5);
+            --glow-blue: rgba(68, 136, 255, 0.5);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated background */
+        .bg-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: linear-gradient(135deg, #0a0a14 0%, #1a0a1a 50%, #0a1a2a 100%);
+            overflow: hidden;
+        }
+
+        .bg-animation::before,
+        .bg-animation::after {
+            content: '';
+            position: absolute;
+            width: 400px;
+            height: 400px;
+            border-radius: 50%;
+            filter: blur(100px);
+            opacity: 0.3;
+            animation: float 20s ease-in-out infinite;
+        }
+
+        .bg-animation::before {
+            background: var(--accent-red);
+            top: -200px;
+            left: -200px;
+        }
+
+        .bg-animation::after {
+            background: var(--accent-blue);
+            bottom: -200px;
+            right: -200px;
+            animation-delay: -10s;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            25% { transform: translate(100px, 100px) scale(1.1); }
+            50% { transform: translate(50px, 200px) scale(0.9); }
+            75% { transform: translate(-50px, 100px) scale(1.05); }
+        }
+
+        .container {
+            max-width: 420px;
+            margin: 0 auto;
+            padding: 20px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            text-align: center;
+            padding: 20px 0;
+            animation: fadeInDown 0.6s ease-out;
+        }
+
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        h1 {
+            font-size: 1.6rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+            background: linear-gradient(90deg, var(--accent-red), var(--accent-blue));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            animation: fadeInUp 0.6s ease-out;
+            animation-fill-mode: both;
+        }
+
+        .card:nth-child(2) { animation-delay: 0.1s; }
+        .card:nth-child(3) { animation-delay: 0.2s; }
+        .card:nth-child(4) { animation-delay: 0.3s; }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .card-title {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .scenario-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .scenario-btn {
+            background: var(--bg-secondary);
+            border: 2px solid transparent;
+            border-radius: 12px;
+            padding: 16px 12px;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+        }
+
+        .scenario-btn:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent-blue);
+            box-shadow: 0 4px 20px rgba(68, 136, 255, 0.2);
+        }
+
+        .scenario-btn.selected {
+            border-color: var(--accent-blue);
+            background: linear-gradient(135deg, rgba(68, 136, 255, 0.1), rgba(68, 136, 255, 0.05));
+        }
+
+        .scenario-btn .icon {
+            font-size: 1.5rem;
+            margin-bottom: 8px;
+        }
+
+        .scenario-btn .label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        .param-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .param-row:last-child {
+            border-bottom: none;
+        }
+
+        .param-label {
+            font-size: 0.9rem;
+        }
+
+        .param-value {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .param-input {
+            width: 80px;
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            text-align: right;
+        }
+
+        .param-input:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+        }
+
+        .param-unit {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .start-btn {
+            width: 100%;
+            padding: 18px;
+            border-radius: 12px;
+            border: none;
+            background: linear-gradient(135deg, var(--accent-red), #cc2222);
+            color: white;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .start-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px var(--glow-red);
+        }
+
+        .start-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .start-btn::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.1), transparent);
+            transform: rotate(45deg);
+            animation: shine 3s infinite;
+        }
+
+        @keyframes shine {
+            0% { transform: translateX(-100%) rotate(45deg); }
+            100% { transform: translateX(100%) rotate(45deg); }
+        }
+
+        /* Progress Section */
+        .progress-section {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 0;
+        }
+
+        .progress-section.active {
+            display: flex;
+        }
+
+        .progress-ring {
+            position: relative;
+            width: 200px;
+            height: 200px;
+            margin-bottom: 30px;
+        }
+
+        .progress-ring svg {
+            transform: rotate(-90deg);
+        }
+
+        .progress-ring circle {
+            fill: none;
+            stroke-width: 8;
+        }
+
+        .progress-ring .bg {
+            stroke: var(--bg-secondary);
+        }
+
+        .progress-ring .progress {
+            stroke: url(#progressGradient);
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.3s ease;
+        }
+
+        .progress-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+
+        .progress-percent {
+            font-size: 2.5rem;
+            font-weight: 700;
+        }
+
+        .progress-status {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            width: 100%;
+            margin-top: 20px;
+        }
+
+        .stat-item {
+            text-align: center;
+            padding: 15px;
+            background: var(--bg-card);
+            border-radius: 12px;
+        }
+
+        .stat-value {
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+
+        .stat-value.fake { color: var(--accent-red); }
+        .stat-value.fact { color: var(--accent-blue); }
+        .stat-value.immune { color: var(--accent-green); }
+
+        .stat-label {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        /* Video Section */
+        .video-section {
+            display: none;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .video-section.active {
+            display: flex;
+        }
+
+        .video-container {
+            flex: 1;
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            position: relative;
+            margin-bottom: 16px;
+        }
+
+        .video-container video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .video-controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        .video-controls button {
+            flex: 1;
+            padding: 14px;
+            border-radius: 10px;
+            border: none;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-replay {
+            background: var(--bg-card);
+            color: var(--text-primary);
+        }
+
+        .btn-new {
+            background: linear-gradient(135deg, var(--accent-blue), #2266cc);
+            color: white;
+        }
+
+        .btn-new:hover {
+            box-shadow: 0 4px 20px var(--glow-blue);
+        }
+
+        /* Form section visibility */
+        .form-section {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .form-section.hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-animation"></div>
+
+    <div class="container">
+        <header>
+            <h1>SNS Viral Spread</h1>
+            <p class="subtitle">Fake News vs Fact Check Simulation</p>
+        </header>
+
+        <!-- Form Section -->
+        <div class="form-section" id="formSection">
+            <div class="card">
+                <div class="card-title">Scenario</div>
+                <div class="scenario-grid">
+                    <button class="scenario-btn selected" data-scenario="influencer_fake">
+                        <div class="icon">&#x1F4E2;</div>
+                        <div class="label">Influencer Fake</div>
+                    </button>
+                    <button class="scenario-btn" data-scenario="random_fake">
+                        <div class="icon">&#x1F465;</div>
+                        <div class="label">Random Start</div>
+                    </button>
+                    <button class="scenario-btn" data-scenario="quick_fact">
+                        <div class="icon">&#x26A1;</div>
+                        <div class="label">Quick Fact Check</div>
+                    </button>
+                    <button class="scenario-btn" data-scenario="late_fact">
+                        <div class="icon">&#x23F0;</div>
+                        <div class="label">Late Response</div>
+                    </button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Parameters</div>
+                <div class="param-row">
+                    <span class="param-label">Network Size</span>
+                    <div class="param-value">
+                        <input type="number" class="param-input" id="networkSize" value="100000" min="10000" max="500000" step="10000">
+                        <span class="param-unit">users</span>
+                    </div>
+                </div>
+                <div class="param-row">
+                    <span class="param-label">Fact Check Delay</span>
+                    <div class="param-value">
+                        <input type="number" class="param-input" id="factDelay" value="50" min="10" max="200" step="10">
+                        <span class="param-unit">steps</span>
+                    </div>
+                </div>
+                <div class="param-row">
+                    <span class="param-label">Duration</span>
+                    <div class="param-value">
+                        <input type="number" class="param-input" id="duration" value="300" min="100" max="500" step="50">
+                        <span class="param-unit">steps</span>
+                    </div>
+                </div>
+            </div>
+
+            <button class="start-btn" id="startBtn">Start Simulation</button>
+        </div>
+
+        <!-- Progress Section -->
+        <div class="progress-section" id="progressSection">
+            <div class="progress-ring">
+                <svg width="200" height="200">
+                    <defs>
+                        <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" style="stop-color:#ff4444"/>
+                            <stop offset="100%" style="stop-color:#4488ff"/>
+                        </linearGradient>
+                    </defs>
+                    <circle class="bg" cx="100" cy="100" r="90"/>
+                    <circle class="progress" cx="100" cy="100" r="90"
+                            stroke-dasharray="565.48" stroke-dashoffset="565.48"/>
+                </svg>
+                <div class="progress-text">
+                    <div class="progress-percent" id="progressPercent">0%</div>
+                    <div class="progress-status" id="progressStatus">Preparing...</div>
+                </div>
+            </div>
+
+            <div class="stats-grid" id="statsGrid">
+                <div class="stat-item">
+                    <div class="stat-value fake" id="statFake">0</div>
+                    <div class="stat-label">FAKE</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value fact" id="statFact">0</div>
+                    <div class="stat-label">FACT</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value immune" id="statImmune">0</div>
+                    <div class="stat-label">IMMUNE</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Video Section -->
+        <div class="video-section" id="videoSection">
+            <div class="video-container">
+                <video id="resultVideo" controls playsinline></video>
+            </div>
+            <div class="video-controls">
+                <button class="btn-replay" id="replayBtn">Replay</button>
+                <button class="btn-new" id="newSimBtn">New Simulation</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const formSection = document.getElementById('formSection');
+        const progressSection = document.getElementById('progressSection');
+        const videoSection = document.getElementById('videoSection');
+        const startBtn = document.getElementById('startBtn');
+        const progressCircle = document.querySelector('.progress-ring .progress');
+        const progressPercent = document.getElementById('progressPercent');
+        const progressStatus = document.getElementById('progressStatus');
+        const resultVideo = document.getElementById('resultVideo');
+
+        let currentJobId = null;
+        let ws = null;
+
+        // Scenario selection
+        document.querySelectorAll('.scenario-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.scenario-btn').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+
+                // Update parameters based on scenario
+                const scenario = btn.dataset.scenario;
+                const factDelayInput = document.getElementById('factDelay');
+
+                switch(scenario) {
+                    case 'quick_fact':
+                        factDelayInput.value = 20;
+                        break;
+                    case 'late_fact':
+                        factDelayInput.value = 150;
+                        break;
+                    default:
+                        factDelayInput.value = 50;
+                }
+            });
+        });
+
+        // Start simulation
+        startBtn.addEventListener('click', async () => {
+            const selectedScenario = document.querySelector('.scenario-btn.selected').dataset.scenario;
+
+            const config = {
+                networkSize: parseInt(document.getElementById('networkSize').value),
+                fakeSource: selectedScenario.includes('random') ? 'random' : 'influencer',
+                factDelay: parseInt(document.getElementById('factDelay').value),
+                factSource: 'influencer',
+                duration: parseInt(document.getElementById('duration').value),
+                fps: 30
+            };
+
+            startBtn.disabled = true;
+
+            try {
+                const response = await fetch('/api/simulate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+
+                const data = await response.json();
+                currentJobId = data.jobId;
+
+                showProgressSection();
+                connectWebSocket();
+            } catch (error) {
+                console.error('Failed to start simulation:', error);
+                startBtn.disabled = false;
+            }
+        });
+
+        function connectWebSocket() {
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+            ws.onopen = () => {
+                ws.send(JSON.stringify({ type: 'subscribe', jobId: currentJobId }));
+            };
+
+            ws.onmessage = (event) => {
+                const job = JSON.parse(event.data);
+                updateProgress(job);
+            };
+
+            ws.onclose = () => {
+                // Fallback to polling if WebSocket closes
+                if (progressSection.classList.contains('active')) {
+                    pollStatus();
+                }
+            };
+        }
+
+        function pollStatus() {
+            const poll = async () => {
+                try {
+                    const response = await fetch(`/api/status/${currentJobId}`);
+                    const job = await response.json();
+                    updateProgress(job);
+
+                    if (job.status !== 'completed' && job.status !== 'error') {
+                        setTimeout(poll, 500);
+                    }
+                } catch (error) {
+                    console.error('Polling error:', error);
+                }
+            };
+            poll();
+        }
+
+        function updateProgress(job) {
+            const percent = Math.round(job.progress * 100);
+            const circumference = 2 * Math.PI * 90;
+            const offset = circumference * (1 - job.progress);
+
+            progressCircle.style.strokeDashoffset = offset;
+            progressPercent.textContent = `${percent}%`;
+
+            const statusMap = {
+                'preparing': 'Generating network...',
+                'running': `Simulating (${job.currentStep}/${job.totalSteps})`,
+                'encoding': 'Encoding video...',
+                'completed': 'Complete!',
+                'error': 'Error'
+            };
+            progressStatus.textContent = statusMap[job.status] || job.status;
+
+            if (job.stats) {
+                document.getElementById('statFake').textContent = formatNumber(job.stats.InfectedFake + job.stats.RecoveredFake);
+                document.getElementById('statFact').textContent = formatNumber(job.stats.InfectedFact + job.stats.RecoveredFact);
+                document.getElementById('statImmune').textContent = formatNumber(job.stats.Immune);
+            }
+
+            if (job.status === 'completed') {
+                setTimeout(() => showVideoSection(job.videoUrl), 500);
+            } else if (job.status === 'error') {
+                alert('Error: ' + job.error);
+                showFormSection();
+            }
+        }
+
+        function formatNumber(n) {
+            if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+            if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+            return n.toString();
+        }
+
+        function showProgressSection() {
+            formSection.classList.add('hidden');
+            videoSection.classList.remove('active');
+            progressSection.classList.add('active');
+
+            // Reset progress
+            progressCircle.style.strokeDashoffset = 565.48;
+            progressPercent.textContent = '0%';
+            progressStatus.textContent = 'Preparing...';
+        }
+
+        function showVideoSection(videoUrl) {
+            progressSection.classList.remove('active');
+            videoSection.classList.add('active');
+
+            resultVideo.src = videoUrl;
+            resultVideo.play();
+        }
+
+        function showFormSection() {
+            videoSection.classList.remove('active');
+            progressSection.classList.remove('active');
+            formSection.classList.remove('hidden');
+            startBtn.disabled = false;
+        }
+
+        // Video controls
+        document.getElementById('replayBtn').addEventListener('click', () => {
+            resultVideo.currentTime = 0;
+            resultVideo.play();
+        });
+
+        document.getElementById('newSimBtn').addEventListener('click', () => {
+            if (ws) ws.close();
+            showFormSection();
+        });
+    </script>
+</body>
+</html>
